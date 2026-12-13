@@ -44,3 +44,14 @@ outputs/deepercut_single/
 # Yerel video karşılaştırma sonuçları ve arayüz kayıtları
 /outputs/library_comparison_app/
 /outputs/pose_video_comparison_v1/
+
+# Google Drive yayıncı uygulama ayarı yerel kalır
+/app/pose_comparison_v1/google_drive_app.json
+
+# Yerel Mac dağıtım paketi
+/dist/
+
+# Yerel görüntüler, analiz verileri ve önceki ekran görüntüsü
+/outputs/
+/images/baby_frames/
+/docs/images/pose-comparison-interface.jpg

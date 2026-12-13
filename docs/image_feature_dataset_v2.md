@@ -99,8 +99,9 @@ yana yazma ve ardından sınıflandırma, hocanın tarif ettiği **sonraki aşam
 
 ## Son sürümün doğrulaması
 
-`outputs/image_feature_datasets/final_pilot_v2_release/` içinde aynı 10 resim
-üzerinden 12 yöntem CSV'si ve dört birleşik CSV üretildi. Dokuz otomatik kontrol
+Aynı 10 resim üzerinden 12 yöntem CSV'si ve dört birleşik CSV ürettim.
+Girdi resimlerini, çizimleri ve bu resimlere ait veri dosyalarını yerelde
+tutuyorum; bu depoda paylaşmıyorum. Dokuz otomatik kontrol
 geçti. Ayrıca altı farklı dosyayla alt klasörler, aynı dosya adları, Türkçe
 karakterler, farklı boyutlar, EXIF yönü, boş resim ve bozuk resim sınandı.
 Boş resim dört modelde de NO_POSE, bozuk resim INPUT_ERROR olarak kaldı.

@@ -63,15 +63,77 @@ class LocalServerChecks(unittest.TestCase):
     def setUp(self):
         app.JOBS.clear(); app.RESULTS.clear(); app.CANCEL.clear(); app.WAKE.clear(); app.SHUTDOWN.clear()
 
+    def make_pilot_fixture(self, root):
+        """Blank images and invented points; no project input data is needed."""
+        import cv2
+        import numpy as np
+        base=root/'outputs/image_feature_datasets/final_pilot_v2_release'
+        (base/'images').mkdir(parents=True)
+        samples=[]
+        for index in range(10):
+            image_id=f'image_{index+1:06d}';name=image_id+'.png'
+            self.assertTrue(cv2.imwrite(str(base/'images'/name),np.zeros((80,64,3),dtype=np.uint8)))
+            samples.append(dict(image_id=image_id,staged_filename=name,width=64,height=80))
+        (base/'manifest.json').write_text(json.dumps({'samples':samples}))
+        for offset,lib in enumerate(app.engine.LIBRARIES):
+            records=[]
+            for index,source in enumerate(samples):
+                ids=list(range(app.engine.NATIVE_EXPECTED[lib]))
+                if lib=='openpose' and index==0:ids.remove(0)
+                if lib=='deepercut' and index==9:ids.remove(5)
+                points=[dict(native_id=j,x_px=float(j+1),y_px=float(10+offset),
+                             coordinate_available=True,score=.9) for j in ids]
+                records.append(dict(image_id=source['image_id'],points=points,
+                                    candidate_count=1,detection_status='POSE_RETURNED'))
+            directory=base/'native'/lib;directory.mkdir(parents=True)
+            (directory/'native.json').write_text(json.dumps({'samples':records}))
+        return base
+
     def test_pilot_preserves_native_schemas_and_historical_source(self):
-        status,raw,_=self.request('/api/results/pilot')
-        self.assertEqual(status,200)
-        result=json.loads(raw)
-        self.assertTrue(result['historical']);self.assertEqual(len(result['samples']),10)
-        expected={'mediapipe':(330,330,120),'openpose':(231,250,119),'mmpose':(170,170,120),'deepercut':(105,170,75)}
-        for row in result['summary']:
-            self.assertEqual((row['native_available_total'],row['native_expected_total'],row['common_available_total']),expected[row['library']])
-        self.assertTrue(all(s['timestamp_sec'] is None for s in result['samples']))
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);self.make_pilot_fixture(root)
+            with patch.object(app,'ROOT',root),patch.object(app,'capabilities',return_value={}):
+                status,raw,_=self.request('/api/bootstrap')
+                self.assertEqual(status,200)
+                self.assertTrue(json.loads(raw)['historical_pilot_available'])
+                status,raw,_=self.request('/api/results/pilot')
+                self.assertEqual(status,200)
+                result=json.loads(raw)
+                self.assertTrue(result['historical']);self.assertEqual(len(result['samples']),10)
+                expected={'mediapipe':(330,330,120),'openpose':(249,250,120),
+                          'mmpose':(170,170,120),'deepercut':(169,170,119)}
+                for row in result['summary']:
+                    self.assertEqual((row['native_available_total'],row['native_expected_total'],row['common_available_total']),expected[row['library']])
+                self.assertTrue(all(s['timestamp_sec'] is None for s in result['samples']))
+                for offset,lib in enumerate(app.engine.LIBRARIES):
+                    self.assertEqual(result['samples'][0]['models'][lib]['points'][0]['y_px'],float(10+offset))
+                image_url=result['samples'][0]['image_url']
+                self.assertEqual(self.request(image_url)[0],200)
+
+    def test_missing_pilot_is_unavailable_without_exposing_a_local_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(app,'ROOT',Path(temp)),patch.object(app,'capabilities',return_value={}):
+                status,raw,_=self.request('/api/bootstrap')
+                self.assertEqual(status,200)
+                self.assertFalse(json.loads(raw)['historical_pilot_available'])
+                status,raw,_=self.request('/api/results/pilot')
+                self.assertEqual(status,404)
+                self.assertEqual(json.loads(raw)['error'],'Önceki resim çalışması bu bilgisayarda bulunmuyor.')
+                self.assertNotIn(temp.encode(),raw)
+
+    def test_incomplete_or_invalid_pilot_stays_unavailable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);base=self.make_pilot_fixture(root)
+            with patch.object(app,'ROOT',root),patch.object(app,'capabilities',return_value={}):
+                image=base/'images/image_000001.png';image_bytes=image.read_bytes();image.unlink()
+                self.assertFalse(app.historical_pilot_available())
+                image.write_bytes(image_bytes)
+                native=base/'native/mmpose/native.json';native_bytes=native.read_bytes()
+                native.write_text('{invalid')
+                self.assertFalse(app.historical_pilot_available())
+                self.assertEqual(self.request('/api/results/pilot')[0],404)
+                native.write_bytes(native_bytes)
+                self.assertTrue(app.historical_pilot_available())
 
     def test_mutations_require_token_and_same_origin(self):
         self.assertEqual(self.request('/api/queue',{})[0],403)

@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <title>Poz Analizi — Video karşılaştırma</title>
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/annotation_timeline_v1.css">
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -20,7 +21,10 @@
           <span>Poz Analizi</span>
         </a>
         <span class="header-divider" aria-hidden="true"></span>
-        <span class="app-section">Video karşılaştırma</span>
+        <nav class="workflow-tabs" role="tablist" aria-label="Çalışma bölümü">
+          <button id="comparison-workflow-tab" class="active" type="button" role="tab" aria-selected="true" aria-controls="comparison-workspace">Karşılaştırma</button>
+          <button id="annotation-workflow-tab" type="button" role="tab" aria-selected="false" aria-controls="annotation-workspace" tabindex="-1">Anotasyon</button>
+        </nav>
         <div class="header-tools">
           <button class="theme-button" id="theme-toggle" type="button" aria-label="Koyu temaya geç" aria-pressed="false">Koyu</button>
         </div>
@@ -35,8 +39,9 @@
               <input id="folder-input" type="text" placeholder="Klasörün tam yolu" spellcheck="false" autocomplete="off" aria-label="Video klasörünün tam dosya yolu">
               <button id="scan-button" type="button" class="icon-button" title="Klasördeki videoları tara" aria-label="Klasördeki videoları tara"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6V4.5h5l1.7 2h8.3v9h-15Z"/><path d="M2.5 7h15"/></svg></button>
             </div>
-            <input id="upload-input" type="file" multiple accept="video/*" hidden>
+            <input id="upload-input" type="file" multiple accept="video/*,.zip,application/zip,application/x-zip-compressed" hidden>
             <button id="upload-trigger" type="button" class="secondary-button add-video"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Video ekle</button>
+            <p id="upload-import-status" class="upload-import-status" role="status" aria-live="polite" hidden></p>
           </div>
           <div class="queue-heading"><span>Dosya kuyruğu</span><span id="queue-count">0 video · 0 seçili</span></div>
           <label class="select-all-row"><input id="select-all-videos" type="checkbox"><span>Bütün videoları seç</span></label>
@@ -45,14 +50,27 @@
           </div>
         </aside>
 
-        <main id="comparison-workspace" class="workbench" tabindex="-1">
+        <main id="comparison-workspace" class="workbench" role="tabpanel" aria-labelledby="comparison-workflow-tab" tabindex="-1">
           <div class="workbench-heading">
             <div class="active-document"><div class="title-line"><h1 id="active-title">Video karşılaştırması</h1><span id="view-label" class="view-label">Hazırlanıyor</span></div><p id="active-subtitle">Aynı kare, dört farklı pose modeli</p></div>
             <div class="run-actions"><button id="cancel-button" type="button" class="secondary-button" disabled>Durdur</button><button id="run-button" type="button" class="primary-button" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 9 6-9 6Z"/></svg>Analizi başlat</button></div>
           </div>
 
+          <section id="analysis-progress" class="analysis-progress" aria-labelledby="analysis-progress-title" hidden>
+            <div class="analysis-progress-heading">
+              <span class="analysis-progress-indicator" aria-hidden="true"></span>
+              <div class="analysis-progress-description"><h2 id="analysis-progress-title">Analiz sürüyor</h2><p id="analysis-progress-detail" role="status" aria-live="polite">İşlem durumu alınıyor.</p></div>
+              <strong id="analysis-progress-counter">Hazırlanıyor</strong>
+            </div>
+            <div id="analysis-progress-track" class="analysis-progress-track" role="progressbar" aria-label="Geçerli aşamanın ilerlemesi" aria-valuemin="0" aria-valuemax="100"><i id="analysis-progress-fill"></i></div>
+            <div id="analysis-progress-steps" class="analysis-progress-steps"></div>
+            <div class="analysis-progress-footnote"><p id="analysis-progress-note">Sonuçlar işlem tamamlandığında gösterilecek.</p><p id="analysis-progress-queue"></p></div>
+            <button id="analysis-progress-open" class="secondary-button" type="button" hidden>Yeni sonucu göster</button>
+          </section>
+
           <div class="comparison-area">
-            <div class="viewer-heading"><span>MODEL GÖRÜNÜMLERİ</span></div>
+            <div class="viewer-heading"><span>MODEL GÖRÜNÜMLERİ</span><span id="points-view-label">Her modelin tüm noktaları</span></div>
+            <p id="points-view-note" class="points-view-note" role="status" hidden>Ortak 12 görünümü açık: bütün kütüphanelerde yalnız aynı gövde eklemleri gösteriliyor. Yüz, el ve ek ayak noktaları gizli. Tüm noktalar için “Modelin kendi noktaları” seçin.</p>
             <div id="model-grid" class="model-grid" aria-label="Dört kütüphanenin aynı karedeki sonuçları"></div>
             <div class="frame-controls" aria-label="Kareler arasında gezinme">
               <div class="transport-buttons"><button id="previous-frame" class="icon-button" type="button" title="Önceki örnek kare (sol ok)" aria-label="Önceki örnek kare" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4v12m9-12-7 6 7 6Z"/></svg></button><button id="play-button" class="play-button" type="button" aria-label="Örneklenmiş kareleri oynat" disabled>Oynat</button><button id="next-frame" class="icon-button" type="button" title="Sonraki örnek kare (sağ ok)" aria-label="Sonraki örnek kare" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14 4v12M5 4l7 6-7 6Z"/></svg></button></div>
@@ -63,25 +81,82 @@
           </div>
 
           <section class="results-section" aria-label="Ölçüm sonuçları">
-            <div class="results-toolbar"><div class="result-tabs" role="tablist" aria-label="Sonuç görünümü"><button id="frame-tab" class="active" role="tab" type="button" data-tab="frame" aria-selected="true" aria-controls="result-table">Bu kare</button><button id="summary-tab" role="tab" type="button" data-tab="summary" aria-selected="false" aria-controls="result-table">Video özeti</button><button id="batch-tab" role="tab" type="button" data-tab="batch" aria-selected="false" aria-controls="result-table">Toplu sonuç</button><button id="jobs-tab" role="tab" type="button" data-tab="jobs" aria-selected="false" aria-controls="result-table">İşlem geçmişi</button></div><div class="download-actions"><a id="download-csv" class="download-link disabled" href="#" aria-disabled="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 13v4h12v-4"/></svg>CSV</a><a id="download-video" class="download-link disabled" href="#" aria-disabled="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="4" width="11" height="12" rx="1"/><path d="m13 8 5-3v10l-5-3"/></svg>Karşılaştırma videosu</a></div></div>
+            <div class="results-toolbar"><div class="result-tabs" role="tablist" aria-label="Sonuç görünümü"><button id="frame-tab" class="active" role="tab" type="button" data-tab="frame" aria-selected="true" aria-controls="result-table">Bu kare</button><button id="summary-tab" role="tab" type="button" data-tab="summary" aria-selected="false" aria-controls="result-table">Video özeti</button><button id="tracking-tab" role="tab" type="button" data-tab="tracking" aria-selected="false" aria-controls="result-table">Video bazlı takip</button><button id="batch-tab" role="tab" type="button" data-tab="batch" aria-selected="false" aria-controls="result-table">Toplu sonuç</button><button id="jobs-tab" role="tab" type="button" data-tab="jobs" aria-selected="false" aria-controls="result-table">İşlem geçmişi</button></div><div class="download-actions"><a id="download-csv" class="download-link disabled" href="#" aria-disabled="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 13v4h12v-4"/></svg>CSV</a><a id="download-video" class="download-link disabled" href="#" aria-disabled="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="4" width="11" height="12" rx="1"/><path d="m13 8 5-3v10l-5-3"/></svg>Karşılaştırma videosu</a></div></div>
+            <div id="tracking-controls" class="tracking-controls" hidden><label for="tracking-video-filter">Video</label><select id="tracking-video-filter" aria-label="Takip tablosunu videoya göre süz"><option value="">Bütün videolar</option></select><span id="tracking-row-count" role="status"></span></div>
             <div class="table-scroll" tabindex="0" aria-label="Sonuç tablosu; geniş tablolar için yatay kaydırılabilir"><table id="result-table"><thead id="table-head"><tr><th scope="col">Kütüphane</th><th scope="col">Kendi noktaları</th><th scope="col">Bulunma oranı</th><th scope="col">Ortak 12</th><th scope="col">Düşük skor</th><th scope="col">Durum</th></tr></thead><tbody id="table-body"><tr><td colspan="6" class="table-empty">Bir video seçildiğinde ölçümler burada gösterilir.</td></tr></tbody></table></div>
             <p id="measurement-note" class="measurement-note">Nokta sayısı, doğruluk oranı değildir.</p>
           </section>
         </main>
 
+        <main id="annotation-workspace" class="annotation-workspace" role="tabpanel" aria-labelledby="annotation-workflow-tab" tabindex="-1" hidden>
+          <div class="annotation-heading"><div><h1>Hareket anotasyonları</h1><p>Elle etiketleme · Bu bilgisayara kaydedilir</p></div><a id="annotation-export" class="secondary-button disabled" aria-disabled="true" href="#" download>Anotasyon CSV</a></div>
+          <div class="annotation-content">
+            <section class="annotation-viewer" aria-label="Özgün video">
+              <label class="field-label" for="annotation-video-select">Etiketlenecek video</label>
+              <select id="annotation-video-select"><option value="">Önce video ekleyin</option></select>
+              <p id="annotation-video-detail" class="annotation-hint">Soldaki listeden video ekleyebilir veya bir klasör tarayabilirsiniz.</p>
+              <div class="annotation-video-frame"><video id="annotation-video" controls preload="metadata" playsinline aria-label="Hareket aralıklarını etiketlemek için özgün video"></video><p id="annotation-empty-video">Bir video seçerek başlayın.</p></div>
+              <div class="annotation-clock"><span>Video zamanı</span><output id="annotation-current-time">00:00.000</output></div>
+              <p id="annotation-video-error" class="annotation-message" role="status" hidden></p>
+              <section class="annotation-timeline-section" aria-label="Hareket zaman çizelgesi"><div id="annotation-timeline"></div></section>
+            </section>
+            <section class="annotation-editor" aria-labelledby="annotation-form-title">
+              <div class="annotation-movements-heading"><h2>Hareketler</h2><button id="annotation-add-movement" type="button" class="secondary-button">+ Hareket ekle</button></div>
+              <p class="annotation-hint">Tek zaman barında aralığı seçin, ardından buradan hareketini belirleyip kaydedin. Hareket değişince seçtiğiniz aralık korunur.</p>
+              <div id="annotation-movement-list" class="annotation-movement-list" role="list" aria-label="Hareket türleri"></div>
+              <form id="annotation-movement-form" class="annotation-movement-form" hidden>
+                <label class="field-label" for="annotation-movement-name">Hareket adı</label><input id="annotation-movement-name" type="text" maxlength="120" required autocomplete="off">
+                <div class="annotation-movement-color"><label class="field-label" for="annotation-movement-color">Renk</label><input id="annotation-movement-color" type="color" value="#4776a2"></div>
+                <p class="annotation-hint">Kaydedildiğinde bu harekete bağlı aralıkların adı ve rengi de güncellenir.</p>
+                <div class="annotation-form-actions"><button id="annotation-movement-save" type="submit" class="secondary-button">Hareketi güncelle</button><button id="annotation-movement-cancel" type="button" class="quiet-button">Vazgeç</button></div>
+              </form>
+              <h2 id="annotation-form-title" class="annotation-selection-heading">Yeni hareket aralığı</h2>
+              <p id="annotation-selection-hint" class="annotation-hint">Çizelgeden bir aralık seçin. Henüz kayıt oluşturulmadı.</p>
+              <form id="annotation-form">
+                <fieldset id="annotation-fields" disabled>
+                  <div class="annotation-selected-movement"><span>Seçili hareket</span><strong id="annotation-selected-movement">—</strong></div>
+                  <input id="annotation-label" name="label" type="hidden"><input id="annotation-start" name="start_sec" type="hidden"><input id="annotation-end" name="end_sec" type="hidden">
+                  <div class="annotation-time-fields"><div><span class="field-label">Başlangıç</span><output id="annotation-start-view">—</output><button id="annotation-take-start" type="button" class="secondary-button">Oynatma konumunu al</button></div><div><span class="field-label">Bitiş</span><output id="annotation-end-view">—</output><button id="annotation-take-end" type="button" class="secondary-button">Oynatma konumunu al</button></div></div>
+                  <label class="field-label" for="annotation-notes">Not (isteğe bağlı)</label><textarea id="annotation-notes" name="notes" maxlength="1000" rows="3" placeholder="Kararsız kaldığınız noktaları burada belirtebilirsiniz."></textarea>
+                  <div class="annotation-form-actions"><button id="annotation-save" type="submit" class="primary-button">Aralığı kaydet</button><button id="annotation-reset" type="button" class="secondary-button">Seçimi temizle</button></div>
+                </fieldset>
+              </form>
+              <p id="annotation-form-status" class="annotation-message" role="status" aria-live="polite"></p>
+              <p class="annotation-hint">Buradaki etiketler sizin gözlem kaydınızdır; model tahmini değildir. Aynı zamana farklı hareket etiketleri eklenebilir.</p>
+              <p id="annotation-storage-status" class="annotation-hint" role="status" aria-live="polite">Kayıt yeri: yerel veritabanı. CSV durumu video seçildiğinde gösterilir.</p>
+            </section>
+          </div>
+          <section class="annotation-records" aria-labelledby="annotation-records-title"><div class="annotation-records-heading"><h2 id="annotation-records-title">Kaydedilen aralıklar</h2><span id="annotation-count">0 kayıt</span></div><div class="annotation-table-scroll"><table><thead><tr><th scope="col">Aralık</th><th scope="col">Etiket</th><th scope="col">Not</th><th scope="col">İşlem</th></tr></thead><tbody id="annotation-table-body"><tr><td colspan="4" class="table-empty">Henüz video seçilmedi.</td></tr></tbody></table></div></section>
+        </main>
+
         <aside class="settings-sidebar" aria-labelledby="settings-heading">
-          <div class="sidebar-title"><h2 id="settings-heading">Analiz ayarları</h2><button id="refresh-capabilities" type="button" class="icon-button" title="Model hazırlığını yeniden kontrol et" aria-label="Model hazırlığını yeniden kontrol et"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6.3 6.3 0 1 0 .1 6M16 3v4h-4"/></svg></button></div>
+          <div class="sidebar-title"><h2 id="settings-heading">Yeni analiz ayarları</h2><button id="refresh-capabilities" type="button" class="icon-button" title="Model hazırlığını yeniden kontrol et" aria-label="Model hazırlığını yeniden kontrol et"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6.3 6.3 0 1 0 .1 6M16 3v4h-4"/></svg></button></div>
           <fieldset class="settings-group"><legend>Kütüphaneler</legend><label class="library-option"><input name="library" type="checkbox" value="mediapipe" checked><span><strong>MediaPipe</strong><small>33 nokta · PoseLandmarker</small></span><span class="library-state">Kontrol ediliyor</span></label><label class="library-option"><input name="library" type="checkbox" value="openpose" checked><span><strong>OpenPose</strong><small>BODY_25</small></span><span class="library-state">Kontrol ediliyor</span></label><label class="library-option"><input name="library" type="checkbox" value="mmpose" checked><span><strong>MMPose</strong><small>COCO 17 · RTMPose</small></span><span class="library-state">Kontrol ediliyor</span></label><label class="library-option"><input name="library" type="checkbox" value="deepercut" checked><span><strong>DeeperCut</strong><small>COCO 17</small></span><span class="library-state">Kontrol ediliyor</span></label></fieldset>
-          <fieldset class="settings-group sampling-settings"><legend>Kare örnekleme</legend><label class="field-label" for="sample-step">Kare aralığı</label><div class="sampling-field"><span>Her</span><input id="sample-step" type="number" value="5" min="1" step="1" inputmode="numeric"><span>karede bir</span></div></fieldset>
+          <fieldset class="settings-group sampling-settings"><legend>Kare örnekleme</legend><label class="field-label" for="sample-step">Kare aralığı</label><div class="sampling-field"><span>Her</span><input id="sample-step" type="number" value="5" min="1" step="1" inputmode="numeric"><span>karede bir</span></div><p id="sample-preview" class="field-description">Kare aralığı kaynak videonun FPS değeri değildir.</p></fieldset>
           <fieldset class="settings-group display-settings"><legend>Görünüm</legend><label class="field-label" for="points-mode">Nokta kümesi</label><select id="points-mode"><option value="native" selected>Modelin kendi noktaları</option><option value="common">Ortak 12 eklem (yüz hariç)</option></select><label class="display-option"><input id="show-points" type="checkbox" checked><span>Noktaları göster</span></label></fieldset>
-          <details class="advanced-settings"><summary>Gelişmiş</summary><div class="advanced-settings-body"><p id="sample-preview" class="field-description">Kare aralığı kaynak videonun FPS değeri değildir.</p><div class="limit-field"><label class="field-label" for="sample-limit">En fazla örnek</label><input id="sample-limit" type="number" min="0" value="0" step="1" inputmode="numeric"></div><p class="field-description">0: bütün video.</p><label class="display-option"><input id="show-ids" type="checkbox"><span>Nokta numaralarını göster</span></label><label class="display-option"><input id="show-low-score" type="checkbox" checked><span>Düşük skorları işaretle</span></label><p class="score-legend"><i aria-hidden="true"></i>Kehribar: düşük skor. Skorların anlamı kütüphanelere göre değişir.</p><p class="field-description">Ortak 12: omuz, dirsek, bilek, kalça, diz ve ayak bileği. Görünüm seçenekleri ham koordinatları değiştirmez.</p><button class="quiet-button" id="references-button" type="button">Arayüz kaynakları</button></div></details>
+          <details class="advanced-settings"><summary>Gelişmiş</summary><div class="advanced-settings-body"><div class="limit-field"><label class="field-label" for="sample-limit">En fazla örnek</label><input id="sample-limit" type="number" min="0" value="0" step="1" inputmode="numeric"></div><p class="field-description">0: bütün video.</p><label class="display-option"><input id="show-ids" type="checkbox"><span>Nokta numaralarını göster</span></label><label class="display-option"><input id="show-low-score" type="checkbox" checked><span>Düşük skorları işaretle</span></label><p class="score-legend"><i aria-hidden="true"></i>Kehribar: düşük skor. Skorların anlamı kütüphanelere göre değişir.</p><p class="field-description">Ortak 12: omuz, dirsek, bilek, kalça, diz ve ayak bileği. Görünüm seçenekleri ham koordinatları değiştirmez.</p><button class="quiet-button" id="references-button" type="button">Arayüz kaynakları</button></div></details>
         </aside>
       </div>
 
       <footer class="status-bar"><div id="job-progress" class="job-progress" role="status" aria-live="polite"><span class="idle-dot"></span><span>Çalışmaya hazır</span></div><span class="status-caption">2D noktalar <span aria-hidden="true">/</span> x, y</span></footer>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <dialog id="model-dialog" class="model-dialog" aria-labelledby="model-dialog-title"><div class="dialog-heading"><div><h2 id="model-dialog-title">Nokta inceleme</h2><p id="model-dialog-detail"></p></div><button id="model-dialog-close" type="button" class="icon-button" aria-label="Büyük görüntüyü kapat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div><div class="inspection-tools"><button id="zoom-out" type="button" class="secondary-button" aria-label="Görüntüyü küçült">−</button><output id="zoom-value" aria-live="polite">100%</output><button id="zoom-in" type="button" class="secondary-button" aria-label="Görüntüyü büyüt">+</button><button id="zoom-reset" type="button" class="secondary-button">Sığdır</button><label class="display-option"><input id="inspect-original" type="checkbox"><span>Orijinal görüntü</span></label><span>Yakınlaştırınca kaydırarak inceleyin · Esc ile kapatın</span></div><div id="inspection-viewport" class="inspection-viewport" tabindex="0" aria-label="Yakınlaştırılmış görüntü; kaydırarak inceleyebilirsiniz"><div id="inspection-stage"><canvas id="inspection-canvas" aria-label="Büyütülmüş nokta çizimi"></canvas></div></div><p id="inspection-warning" class="inspection-warning"></p></dialog>
+    <dialog id="upload-source-dialog" class="references-dialog upload-source-dialog" aria-labelledby="upload-source-title">
+      <div class="dialog-heading"><h2 id="upload-source-title">Videoları nereden ekleyelim?</h2><button id="upload-source-close" type="button" class="icon-button" aria-label="Kaynak seçimini kapat">×</button></div>
+      <div class="upload-source-options"><button id="upload-source-computer" type="button" class="upload-source-option"><strong>Bilgisayarımdan</strong><span>Video veya ZIP dosyası seç</span></button><button id="upload-source-drive" type="button" class="upload-source-option"><strong>Google Drive</strong><span>Drive penceresinden video veya ZIP seç</span></button></div>
+      <p>ZIP içindeki videolar otomatik çıkarılıp listeye eklenir.</p>
+    </dialog>
+    <dialog id="drive-import-dialog" class="references-dialog drive-import-dialog" aria-labelledby="drive-import-title">
+      <div class="dialog-heading"><h2 id="drive-import-title">Google Drive'dan video seç</h2><button id="drive-import-close" type="button" class="icon-button" aria-label="Drive penceresini kapat">×</button></div>
+      <p id="drive-import-message" role="status" aria-live="polite">Bağlantı durumu kontrol ediliyor.</p>
+      <div id="drive-import-progress" class="drive-import-progress" hidden><div class="drive-import-labels"><span id="drive-import-file"></span><strong id="drive-import-bytes"></strong></div><div id="drive-import-track" class="analysis-progress-track" role="progressbar" aria-label="Drive video indirme ilerlemesi" aria-valuemin="0" aria-valuemax="100"><i id="drive-import-fill"></i></div></div>
+      <ul id="drive-import-files" class="drive-import-files"></ul>
+      <p id="drive-import-error" class="annotation-message is-error" role="alert" hidden></p>
+      <div class="annotation-form-actions"><button id="drive-import-start" type="button" class="primary-button" disabled>Drive’dan dosya seç</button><button id="drive-import-cancel" type="button" class="secondary-button" hidden>İşlemi durdur</button></div>
+      <p class="annotation-hint">Google seçimi varsayılan tarayıcınızda açılır. Kendi hesabınızla giriş yapıp kullanacağınız video veya ZIP dosyalarını seçin. ZIP içindeki videolar otomatik çıkarılır; karşılaştırma kendiliğinden başlamaz.</p>
+    </dialog>
+    <dialog id="annotation-confirm-dialog" class="references-dialog" role="alertdialog" aria-labelledby="annotation-confirm-title" aria-describedby="annotation-confirm-message"><div class="dialog-heading"><h2 id="annotation-confirm-title">İşlemi onayla</h2></div><p id="annotation-confirm-message"></p><div class="annotation-form-actions"><button id="annotation-confirm-cancel" type="button" class="secondary-button" autofocus>Vazgeç</button><button id="annotation-confirm-accept" type="button" class="primary-button">Onayla</button></div></dialog>
+    <dialog id="model-dialog" class="model-dialog" aria-labelledby="model-dialog-title"><div class="dialog-heading"><div><h2 id="model-dialog-title">Nokta inceleme</h2><p id="model-dialog-detail"></p></div><button id="model-dialog-close" type="button" class="icon-button" aria-label="Büyük görüntüyü kapat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div><div class="inspection-tools"><button id="zoom-out" type="button" class="secondary-button" aria-label="Görüntüyü küçült">−</button><output id="zoom-value" aria-live="polite">100%</output><button id="zoom-in" type="button" class="secondary-button" aria-label="Görüntüyü büyüt">+</button><button id="zoom-reset" type="button" class="secondary-button">Sığdır</button><label class="display-option"><input id="inspect-original" type="checkbox"><span>Orijinal görüntü</span></label><label class="display-option"><input id="inspect-ids" type="checkbox" checked><span>Nokta numaraları</span></label><span>Yakınlaştırınca kaydırarak inceleyin · Esc ile kapatın</span></div><div id="inspection-viewport" class="inspection-viewport" tabindex="0" aria-label="Yakınlaştırılmış görüntü; kaydırarak inceleyebilirsiniz"><div id="inspection-stage"><canvas id="inspection-canvas" aria-label="Büyütülmüş nokta çizimi"></canvas></div></div><p id="inspection-warning" class="inspection-warning"></p></dialog>
     <dialog id="references-dialog" class="references-dialog" aria-labelledby="references-title"><div class="dialog-heading"><h2 id="references-title">Arayüz kaynakları</h2><button id="references-close" type="button" class="icon-button" aria-label="Kaynaklar penceresini kapat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div><p>Çalışma alanının düzeninde aşağıdaki araçların inceleme ve kuyruk yaklaşımından yararlanıldı. Logo veya görsel varlıkları kullanılmadı.</p><ul><li><a href="https://docs.cvat.ai/docs/annotation/annotation-editor/" target="_blank" rel="noopener noreferrer">CVAT annotation editor</a><span>Merkezde görüntü, yanlarda araçlar ve kareler arasında gezinme.</span></li><li><a href="https://docs.voxel51.com/user_guide/app.html#spaces" target="_blank" rel="noopener noreferrer">FiftyOne App</a><span>Yan yana inceleme panelleri, veri tablosu ve sekmeli sonuç alanı.</span></li><li><a href="https://handbrake.fr/docs/en/latest/advanced/queue.html" target="_blank" rel="noopener noreferrer">HandBrake Queue</a><span>Birden fazla dosyayı seçme, işleme kuyruğu ve işlem durumları.</span></li></ul></dialog>
   </body>
 </html>
